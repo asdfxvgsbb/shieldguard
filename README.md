@@ -119,18 +119,77 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 
 ---
 
+## 系统兼容性
+
+### 版本支持矩阵
+
+| Android 版本 | API | 支持状态 | 说明 |
+|---|---|---|---|
+| 9.0 Pie | 28 | ✅ **已实测** | 开发验证基线，全部功能正常 |
+| 10 | 29 | ✅ 已适配 | 后台限制收紧，自保强度略降 |
+| 11 | 30 | ✅ 已适配 | 包可见性收紧，已申请 `QUERY_ALL_PACKAGES` |
+| 12 / 12L | 31 / 32 | ✅ 已适配 | 前台服务后台启动受限，已做降级处理 |
+| 13 | 33 | ✅ 已适配 | 通知权限改为运行时申请 |
+| 14 | 34 | ✅ 已适配 | 广播接收器导出标记、前台服务类型强制校验 |
+| 15 | 35 | ✅ 已适配 | 沿用 Android 14 的约束规则 |
+| 8.x 及以下 | ≤ 27 | ⚠️ 不保证 | 未适配未验证，可安装但不建议 |
+
+### 各版本的关键适配点
+
+**Android 14+（API 34）— 广播接收器导出标记**
+
+从 Android 14 起，动态注册的 `BroadcastReceiver` 必须显式声明是否对外导出，否则系统直接抛 `SecurityException` 崩溃。本项目通过统一的 `Compat.registerReceiverSafely()` 处理：
+
+- Android 14+ 优先使用 `RECEIVER_NOT_EXPORTED`
+- 注册失败时自动退化到 `RECEIVER_EXPORTED` 重试，避免直接崩溃
+- 受影响通道：**音量键紧急通道**（监听 `VOLUME_CHANGED_ACTION`）、**哨兵心跳**（监听 `ACTION_TIME_TICK`）
+
+**Android 12+（API 31）— 前台服务后台启动限制**
+
+从 Android 12 起，应用在后台调用 `startForegroundService()` 会抛 `ForegroundServiceStartNotAllowedException`。本项目通过 `Compat.startForegroundServiceSafely()` 统一处理：
+
+- 优先走 `startForegroundService()`
+- 失败时自动退化为 `startService()` 并吞掉异常，防止进程崩溃
+- 覆盖点位：主服务、哨兵服务、循环终止服务、音量键静默唤醒
+
+**Android 13+（API 33）— 通知权限**
+
+`POST_NOTIFICATIONS` 改为运行时权限。首次启动时 App 会主动申请；**若拒绝授予，护盾的前台通知无法显示，系统可能因此杀掉服务**。请务必允许通知权限。
+
+**Android 14+（API 34）— 前台服务类型**
+
+所有前台服务都必须在清单中声明 `android:foregroundServiceType`，否则 `startForeground()` 抛异常。本项目三个常驻服务均声明为 `specialUse` 并附 `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` 说明用途。
+
+**Android 8+（API 26）— 通知渠道**
+
+所有通知均通过 `NotificationChannel` 创建，已适配渠道机制。
+
+### 已知的系统差异
+
+| 项目 | 影响 | 说明 |
+|---|---|---|
+| `cmd appops set RUN_ANY_IN_BACKGROUND` | Android 10+ 部分失效 | 该 op 在 Android 10 起废弃，冻结/惩罚功能的"禁止后台运行"一项可能不生效，其他手段（`am force-stop`、`pm disable-user`）仍可用 |
+| `pm disable-user` | 部分 ROM 拒绝 | 国产 ROM（尤其 vivo / OPPO）可能限制该命令，冻结功能降级为仅终止进程 |
+| 包列表获取 | Android 11+ 受限 | 已申请 `QUERY_ALL_PACKAGES`，主流应用市场允许该权限；若被拒则只能看到部分应用 |
+| 自启动 | 厂商 ROM 差异大 | 需手动在系统"自启动管理"中允许护盾，否则重启后不自动拉起 |
+
+---
+
 ## 系统要求
 
 | 项目 | 要求 |
 |---|---|
-| Android 版本 | **5.0 (API 21) 及以上** |
-| targetSdk | 34 |
-| 架构 | 通用（无 native 依赖） |
+| Android 版本 | **9.0 (API 28) 及以上**，覆盖至 Android 15 |
+| targetSdk | 34（Android 14） |
+| minSdk | 21（代码兼容，但**低于 Android 9 未做适配与验证**） |
+| 架构 | 通用（无 native 依赖，arm64 / armv7 / x86 均可） |
 | Root | **不需要** |
 | Shizuku | 可选，但**强烈建议**（否则无法执行系统级操作） |
-| 存储占用 | 约 210 KB |
+| 存储占用 | 约 214 KB |
 
 **已验证设备**：vivo V1934A（iQOO Pro，Android 9）
+
+**兼容性说明**：本项目从 v22z61 起针对 Android 9 ~ 15 做了显式适配，详见[系统兼容性](#系统兼容性)。
 
 > 不同厂商 ROM 的进程管理策略差异较大（尤其 vivo / OPPO / 小米），自保效果可能不同。详见[已知限制](#已知限制)。
 
@@ -140,7 +199,7 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 
 ### 方式一：直接安装 APK
 
-1. 从 [Releases](../../releases) 下载最新 `shield_guard_v22z60.apk`
+1. 从 [Releases](../../releases) 下载最新 `shield_guard_v22z61.apk`
 2. 允许"安装未知来源应用"
 3. 点击安装
 
@@ -241,21 +300,24 @@ pm install -r /sdcard/Download/shield_guard_v22z60.apk
 
 ## 版本说明
 
-### 当前版本：`1.0-v22z60` (versionCode 80)
+### 当前版本：`1.0-v22z61` (versionCode 81)
 
-**本次变更（相对 v22z59）**
+**本次变更（相对 v22z60）：Android 9 ~ 15 全版本兼容性适配**
 
-- 移除备用命令通道子系统（worker 队列、看门狗脚本、相关 dex）
-- 命令执行通道收敛为单一 Shizuku 通道，代码路径更简单可预测
-- 修正相关状态提示文案
+- 新增 `Compat` 兼容工具类，统一收敛版本差异处理
+- 修复 **Android 14+ 崩溃**：动态注册的广播接收器补上导出标记（音量键通道、哨兵心跳）
+- 修复 **Android 12+ 崩溃**：前台服务启动统一走安全封装，后台启动被拒时自动降级不崩溃
+- 修复 **通知被关闭时崩溃**：循环终止服务的前台通知加上异常保护与降级通知
+- 补全前台服务类型声明与通知渠道初始化
 
-**行为变化说明**：移除 worker 队列后，Shizuku 断开时护盾不再具备"无 Shizuku 降级执行"能力，所有系统级操作需 Shizuku 在线。
+**行为变化说明**：本版本不改变任何功能逻辑，只提升跨版本稳定性。Android 9 上的行为与 v22z60 完全一致。
 
 ### 历史版本
 
 | 版本 | versionCode | 说明 |
 |---|---|---|
-| v22z60 | 80 | 当前版本，移除 worker 通道 |
+| v22z61 | 81 | 当前版本，Android 9~15 兼容性适配 |
+| v22z60 | 80 | 移除 worker 通道 |
 | v22z59 | 79 | 含 worker 备用命令通道 |
 | v22z36 | 62 | worker 自适应自驱动模式 |
 | v22 | 28 | 纯原生界面基线版本 |
@@ -292,6 +354,8 @@ A：白名单机制优先。但**首次使用务必先配置白名单**，默认
 4. **不做病毒扫描**：内置恶意清单为静态参考列表，不构成实时防护。
 5. **不防 root 级攻击**：本工具面向普通用户场景，无法对抗拥有 root 权限的恶意程序。
 6. **单通道设计**：当前版本系统级操作仅依赖 Shizuku，Shizuku 断开时相关功能不可用。
+7. **仅 Android 9 实测**：Android 10 ~ 15 的适配基于官方 API 行为规范实现，未经真机逐版本验证。若你在新系统上遇到问题，欢迎反馈具体机型与系统版本。
+8. **部分系统命令受限**：Android 10+ 废弃了部分 appops 项，Android 11+ 收紧了包可见性，相关功能在新系统上可能降级（详见[系统兼容性](#系统兼容性)）。
 
 ---
 
