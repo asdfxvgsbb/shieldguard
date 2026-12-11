@@ -3,7 +3,7 @@
 > 一款面向 Android 的**锁机防护**与**应用管控**工具。  
 > 通过无障碍服务实时识别全屏锁定类界面，提供紧急退出通道；配合 Shizuku 完成应用冻结/终止、白名单管控等操作。
 
-![version](https://img.shields.io/badge/version-1.0--v22z60-blue)
+![version](https://img.shields.io/badge/version-1.0--v22z61-blue)
 ![platform](https://img.shields.io/badge/Android-5.0%2B%20(API%2021)-green)
 ![target](https://img.shields.io/badge/targetSdk-34-lightgrey)
 ![license](https://img.shields.io/badge/license-仅供学习研究-orange)
@@ -169,7 +169,7 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 | 项目 | 影响 | 说明 |
 |---|---|---|
 | `cmd appops set RUN_ANY_IN_BACKGROUND` | Android 10+ 部分失效 | 该 op 在 Android 10 起废弃，冻结/惩罚功能的"禁止后台运行"一项可能不生效，其他手段（`am force-stop`、`pm disable-user`）仍可用 |
-| `pm disable-user` | 部分 ROM 拒绝 | 国产 ROM（尤其 vivo / OPPO）可能限制该命令，冻结功能降级为仅终止进程 |
+| `pm disable-user` | 部分 ROM 拒绝 | 部分国产 ROM 可能限制该命令，冻结功能降级为仅终止进程 |
 | 包列表获取 | Android 11+ 受限 | 已申请 `QUERY_ALL_PACKAGES`，主流应用市场允许该权限；若被拒则只能看到部分应用 |
 | 自启动 | 厂商 ROM 差异大 | 需手动在系统"自启动管理"中允许护盾，否则重启后不自动拉起 |
 
@@ -187,11 +187,11 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 | Shizuku | 可选，但**强烈建议**（否则无法执行系统级操作） |
 | 存储占用 | 约 214 KB |
 
-**已验证设备**：vivo V1934A（iQOO Pro，Android 9）
+**实测环境**：Android 9 真机（机型信息不公开）
 
 **兼容性说明**：本项目从 v22z61 起针对 Android 9 ~ 15 做了显式适配，详见[系统兼容性](#系统兼容性)。
 
-> 不同厂商 ROM 的进程管理策略差异较大（尤其 vivo / OPPO / 小米），自保效果可能不同。详见[已知限制](#已知限制)。
+> 不同厂商 ROM 的进程管理策略差异较大（尤其国产定制系统），自保效果可能不同。详见[已知限制](#已知限制)。
 
 ---
 
@@ -206,13 +206,13 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 ### 方式二：命令行安装
 
 ```bash
-adb install -r shield_guard_v22z60.apk
+adb install -r shield_guard_v22z61.apk
 ```
 
 或使用设备端 shell（需 Shizuku / ADB 权限）：
 
 ```bash
-pm install -r /sdcard/Download/shield_guard_v22z60.apk
+pm install -r /sdcard/Download/shield_guard_v22z61.apk
 ```
 
 > **覆盖升级**：本版本签名与历史版本一致，`versionCode 80` 高于此前版本，可直接覆盖安装，**应用数据（白名单/黑名单/事件日志）不会丢失**。  
@@ -349,7 +349,7 @@ A：白名单机制优先。但**首次使用务必先配置白名单**，默认
 ## 已知限制
 
 1. **Shizuku 重启不自启**：手机每次重启后需手动启动 Shizuku 服务，护盾的系统级能力依赖于此。
-2. **厂商 ROM 差异**：vivo / OPPO / 小米等 ROM 的进程清理策略激进，自保机制效果不保证；部分 ROM 限制前台服务类型。
+2. **厂商 ROM 差异**：部分国产定制 ROM 的进程清理策略激进，自保机制效果不保证；部分 ROM 限制前台服务类型。
 3. **无障碍服务依赖手动绑定**：无法通过代码静默开启，必须用户手动操作一次。
 4. **不做病毒扫描**：内置恶意清单为静态参考列表，不构成实时防护。
 5. **不防 root 级攻击**：本工具面向普通用户场景，无法对抗拥有 root 权限的恶意程序。
