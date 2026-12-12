@@ -3,7 +3,7 @@
 > 一款面向 Android 的**锁机防护**与**应用管控**工具。  
 > 通过无障碍服务实时识别全屏锁定类界面，提供紧急退出通道；配合 Shizuku 完成应用冻结/终止、白名单管控等操作。
 
-![version](https://img.shields.io/badge/version-1.0--v22z61-blue)
+![version](https://img.shields.io/badge/version-1.0--v22z62-blue)
 ![platform](https://img.shields.io/badge/Android-5.0%2B%20(API%2021)-green)
 ![target](https://img.shields.io/badge/targetSdk-34-lightgrey)
 ![license](https://img.shields.io/badge/license-仅供学习研究-orange)
@@ -63,12 +63,18 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 
 ### 3. 自保机制
 
-| 能力 | 说明 |
-|---|---|
-| 双进程互保 | 主进程 + `:guard` 哨兵进程（`SentinelService`）互相监视，任一方被杀由另一方拉起 |
-| 保活闹钟 | 系统级 `AlarmManager` 精确定时唤醒（`KeepAliveReceiver`），绕过 LMK 清理 |
-| 开机自启 | 监听 `BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` |
-| 电池白名单 | 引导用户将自身加入系统电池优化白名单 |
+**本版本已移除 shell 侧自保。**
+
+旧版本通过 Shizuku 在 `/data/local/tmp` 部署 shell 脚本，让护盾在被系统杀掉后能自动复活。但这带来一个严重副作用：两个值守脚本会互相拉起，且拉起逻辑不看开关状态 —— 导致用户关闭总开关后护盾仍在后台运行，只能重启手机才能停。
+
+v22z62 起彻底移除这套机制。现在护盾的存活完全依赖 Android 标准机制：
+
+- 前台服务（`ShieldService`）
+- 双进程互保（`ShieldService` + `SentinelService`，跑在 `:guard` 进程）
+- `AlarmManager` 保活闹钟（`KeepAliveReceiver`）
+- 开机自启（`BootReceiver`）
+
+这些机制都在 Android 框架内运行，**总开关关闭时会正常停止**，不会出现关不掉的情况。
 
 ### 4. 权限通道
 
@@ -199,20 +205,20 @@ Android 上存在一类**"锁机类"恶意应用**：它们会在你打开后弹
 
 ### 方式一：直接安装 APK
 
-1. 从 [Releases](../../releases) 下载最新 `shield_guard_v22z61.apk`
+1. 从 [Releases](../../releases) 下载最新 `shield_guard_v22z62.apk`
 2. 允许"安装未知来源应用"
 3. 点击安装
 
 ### 方式二：命令行安装
 
 ```bash
-adb install -r shield_guard_v22z61.apk
+adb install -r shield_guard_v22z62.apk
 ```
 
 或使用设备端 shell（需 Shizuku / ADB 权限）：
 
 ```bash
-pm install -r /sdcard/Download/shield_guard_v22z61.apk
+pm install -r /sdcard/Download/shield_guard_v22z62.apk
 ```
 
 > **覆盖升级**：本版本签名与历史版本一致，`versionCode 80` 高于此前版本，可直接覆盖安装，**应用数据（白名单/黑名单/事件日志）不会丢失**。  
@@ -300,23 +306,33 @@ pm install -r /sdcard/Download/shield_guard_v22z61.apk
 
 ## 版本说明
 
-### 当前版本：`1.0-v22z61` (versionCode 81)
+### 当前版本：`1.0-v22z62` (versionCode 82)
 
-**本次变更（相对 v22z60）：Android 9 ~ 15 全版本兼容性适配**
+**本次变更（相对 v22z61）：移除 shell 保活体系，修复「关不掉的护盾」**
 
-- 新增 `Compat` 兼容工具类，统一收敛版本差异处理
-- 修复 **Android 14+ 崩溃**：动态注册的广播接收器补上导出标记（音量键通道、哨兵心跳）
-- 修复 **Android 12+ 崩溃**：前台服务启动统一走安全封装，后台启动被拒时自动降级不崩溃
-- 修复 **通知被关闭时崩溃**：循环终止服务的前台通知加上异常保护与降级通知
-- 补全前台服务类型声明与通知渠道初始化
+- 彻底删除 `/data/local/tmp` 下的 5 个 shell 脚本 + 1 个 dex + 4 个 Java 类
+- 修复核心 bug：两个值守脚本互拉形成死循环，关闭总开关后仍在后台把 App 拉回来
+- 新增 `KeepAliveCleaner`：老用户升级后自动清理历史残留脚本与进程
+- 「独立值守拦截」功能整体移除（该功能是问题来源）
+- 音量键 / 摇一摇改为**纯 App 进程内实现**，不再依赖 shell 脚本
 
-**行为变化说明**：本版本不改变任何功能逻辑，只提升跨版本稳定性。Android 9 上的行为与 v22z60 完全一致。
+**行为变化说明**：
+
+| 功能 | 之前 | 现在 |
+|---|---|---|
+| 摇一摇触发 | App 内传感器 + shell 侧 ShakeDaemon 双保险 | **仅 App 内传感器**（`ShieldService.setupSensor`） |
+| 音量键触发 | App 内广播 + shell 侧值守双保险 | **仅 App 内广播**（`LockDetectService`） |
+| App 被杀后 | shell 脚本会持续把 App 拉回来 | **不再保活**，App 被杀即停止 |
+
+**这是刻意的取舍**：旧版为了「App 被杀后功能还在」引入了 shell 保活，代价是总开关关闭后关不掉。新版优先保证「开关真的能关掉」。
+
 
 ### 历史版本
 
 | 版本 | versionCode | 说明 |
 |---|---|---|
-| v22z61 | 81 | 当前版本，Android 9~15 兼容性适配 |
+| v22z62 | 82 | 当前版本，移除 shell 保活，修复关不掉的护盾 |
+| v22z61 | 81 | Android 9~15 兼容性适配 |
 | v22z60 | 80 | 移除 worker 通道 |
 | v22z59 | 79 | 含 worker 备用命令通道 |
 | v22z36 | 62 | worker 自适应自驱动模式 |
@@ -356,6 +372,7 @@ A：白名单机制优先。但**首次使用务必先配置白名单**，默认
 6. **单通道设计**：当前版本系统级操作仅依赖 Shizuku，Shizuku 断开时相关功能不可用。
 7. **仅 Android 9 实测**：Android 10 ~ 15 的适配基于官方 API 行为规范实现，未经真机逐版本验证。若你在新系统上遇到问题，欢迎反馈具体机型与系统版本。
 8. **部分系统命令受限**：Android 10+ 废弃了部分 appops 项，Android 11+ 收紧了包可见性，相关功能在新系统上可能降级（详见[系统兼容性](#系统兼容性)）。
+9. **App 被杀后不再自启**：v22z62 移除了 shell 保活体系，护盾进程被系统彻底杀死后不会自动复活（除非系统触发 `AlarmManager` 或开机广播）。这是为了保证「总开关真的能关掉」而做的取舍。
 
 ---
 
